@@ -18,7 +18,7 @@ DATA.modules = [
   { code: "IT5120", name: "Data Analytics", place: "The Divination Tower", hue: 30, ready: false,
     date: "2026-12-05", dateLabel: "Sat, 5 Dec", time: "09:00 – 12:00", duration: "3 hrs", type: "Open book", lic: "Mr. Dinesh Asanka",
     desc: "Preparing, exploring, modelling and communicating insights from data." },
-  { code: "IT5130", name: "Cloud Computing", place: "The Astronomy Tower", hue: 190, ready: false,
+  { code: "IT5130", name: "Cloud Computing", place: "The Astronomy Tower", hue: 190, ready: true,
     date: "2026-12-06", dateLabel: "Sun, 6 Dec", time: "09:00 – 11:00", duration: "2 hrs", type: "Closed book · onsite, computer-based", lic: "Ms. Shashika Lokuliyana",
     desc: "Cloud service and deployment models, virtualisation, scalability and security." }
 ];

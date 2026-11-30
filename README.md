@@ -4,7 +4,8 @@ A calm, focused study space for MSc exam preparation – lecture notes, flashcar
 
 **Live modules:** IT5090 Research Methodology (10 lectures, 113 MCQs, 36 written questions) and IT5080 DevOps (8 lectures, 86 MCQs, 49 written questions from the 2023–2025 papers).
 **Open-book modules (no MCQs):** IT5070 Internet of Things (8 lectures, 34 scenario and past-paper questions with model answers) and IE6053 Enterprise Governance of IT (11 lectures, 41 case-study questions from the 2019 and 2023–2025 papers). Each has a searchable, printable exam reference page instead of a quiz. The ISACA COBIT 5 PDF is not published (copyright); bring your own copy.
-**Coming soon:** IT5120 Data Analytics · IT5130 Cloud Computing.
+**Computer-based exam module:** IT5130 Cloud Computing (10 lectures, 29 essay and scenario questions from the 2023–2025 papers, 20 drag-and-drop activities and 9 fill-in-the-blank passages for the closed-book, computer-based exam). Drag and drop works by dragging or by tapping an item and then its target.
+**Coming soon:** IT5120 Data Analytics.
 **Landing page:** books for finished exams start closed (click to open, click again to enter); books for upcoming exams open by themselves.
 
 ## Features
