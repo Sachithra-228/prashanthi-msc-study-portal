@@ -8,6 +8,7 @@
     C = ALL.content[code] || {}; C.code = code;
     D.lectures = C.lectures || []; D.mcq = C.mcq || []; D.modelMcq = C.modelMcq || [];
     D.written = C.written || []; D.papers = C.papers || []; D.cheatsheet = C.cheatsheet || [];
+    D.dnd = C.dnd || []; D.blanks = C.blanks || [];
     SHORT = C.shorts || [];
   }
   function lk(k) { return C.code + ":" + k; }  /* progress keys are per module */
@@ -35,6 +36,8 @@
     back: '<path d="M15 6l-6 6 6 6"/>',
     chev: '<path d="M6 9l6 6 6-6"/>',
     down: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+    drag: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
+    edit: '<path d="M4 7h16M4 12h9M4 17h6M15 17l2 2 4-4"/>',
     print: '<path d="M7 9V3h10v6M7 17H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2M7 14h10v7H7z"/>'
   };
   function ic(n) { return '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[n] + "</svg>"; }
@@ -42,7 +45,7 @@
   var zoomed = false;
 
   /* ---------------- storage ---------------- */
-  var S = { lec: {}, ok: {}, best: {}, wr: {}, fl: {}, gen: [], paper: null };
+  var S = { lec: {}, ok: {}, best: {}, wr: {}, fl: {}, gen: [], paper: null, act: {} };
   try { var raw = localStorage.getItem("psp.v2") || localStorage.getItem("psp.v1"); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) { /* storage unavailable – app still works */ }
   (function migrate() {
     Object.keys(S.lec).forEach(function (k) { if (/^\d+$/.test(k)) { S.lec["IT5090:" + k] = S.lec[k]; delete S.lec[k]; } });
@@ -194,12 +197,12 @@
     function a(path, icon, label, alt) { var on = page === path || (alt && alt.indexOf(page) >= 0); return '<a href="' + base + (path ? "/" + path : "") + '"' + (on ? ' class="active" aria-current="page"' : "") + ">" + ic(icon) + "<span>" + label + "</span></a>"; }
     return '<nav class="nav" aria-label="Module sections">' + a("", "home", "Overview") +
       '<div class="nav-label">Study</div>' + a("lectures", "book", "Lectures", ["lecture"]) + a("flash", "cards", "Flashcards") + a("cheat", "grid", C.refLabel || "Cheat sheet") +
-      '<div class="nav-label">Practice</div>' + (D.mcq.length ? a("practice", "check", "Practice quiz") : "") + a("written", "pen", "Written practice") + a("generate", "spark", "Paper generator") + (D.mcq.length ? a("mock", "clock", "Mock exam") : "") +
+      '<div class="nav-label">Practice</div>' + (D.mcq.length ? a("practice", "check", "Practice quiz") : "") + (D.dnd.length ? a("dnd", "drag", "Drag and drop") : "") + (D.blanks.length ? a("blanks", "edit", "Fill in the blanks") : "") + a("written", "pen", "Written practice") + a("generate", "spark", "Paper generator") + (D.mcq.length ? a("mock", "clock", "Mock exam") : "") +
       '<div class="nav-label">Exams</div>' + a("papers", "file", "Past papers") + "</nav>";
   }
   function moduleView(m, page, arg, arg2) {
     $("#menuBtn").style.display = ""; $("#crumb").textContent = m.code + " · " + m.name;
-    if (m.ready) activate(m.code);
+    activate(m.code);
     document.title = m.name + " – Prashanthi’s MSc Study Portal";
     app.innerHTML = '<div class="module-shell ' + (zoomed ? "view-zoom" : "view-in") + '">' +
       '<aside class="sidebar" id="sidebar"><div class="side-top"><a class="back" href="#/">' + ic("back") + " All modules</a>" +
@@ -209,8 +212,9 @@
     $("#scrim").addEventListener("click", function () { document.body.classList.remove("menu-open"); });
     var c = $("#content");
     if (!m.ready && page) { soon(c, m); return; }
-    var pages = { "": overview, lectures: lecturesPage, lecture: lecturePage, papers: papersPage, practice: practicePage, written: writtenPage, generate: generatePage, mock: mockPage, flash: flashPage, cheat: cheatPage };
+    var pages = { "": overview, lectures: lecturesPage, lecture: lecturePage, papers: papersPage, practice: practicePage, written: writtenPage, generate: generatePage, mock: mockPage, flash: flashPage, cheat: cheatPage, dnd: dndPage, blanks: blanksPage };
     if (!D.mcq.length && (page === "practice" || page === "mock")) page = "";
+    if ((page === "dnd" && !D.dnd.length) || (page === "blanks" && !D.blanks.length)) page = "";
     (pages[page] || overview)(c, m, arg, arg2);
   }
   $("#menuBtn").addEventListener("click", function () { document.body.classList.toggle("menu-open"); });
@@ -229,16 +233,19 @@
     var lecDone = D.lectures.filter(function (l) { return S.lec[lk(l.id)]; }).length;
     var allQ = D.mcq.length + D.modelMcq.length, ids = {}; D.mcq.concat(D.modelMcq).forEach(function (q) { ids[q.id] = 1; });
     var okQ = Object.keys(S.ok).filter(function (k) { return ids[k]; }).length;
+    var acts = D.dnd.concat(D.blanks), actN = acts.length, actDone = acts.filter(function (x) { return (S.act[lk(x.id)] || 0) >= 80; }).length;
     var wDone = D.written.filter(function (w) { return S.wr[w.id] && S.wr[w.id].st === "ok"; }).length;
     var G = C.guide || { title: "How to approach the exam", steps: [], tip: "" }, steps = G.steps;
     function stat(n, of, label, p) { return '<div class="stat"><div class="n">' + n + " <small>/ " + of + '</small></div><div class="l">' + label + '</div><div class="bar"><i style="width:' + p + '%"></i></div></div>'; }
     function row(path, t, d, end) { return '<a class="row two" href="#/m/' + m.code + "/" + path + '"><div><div class="t">' + t + '</div><div class="d">' + d + '</div></div><div class="end">' + end + "</div></a>"; }
     c.innerHTML = head(esc(m.name), esc(m.desc), '<span class="tag ok">' + esc(countdown(m)) + "</span>", "MSc · July 2026 intake") + facts(m) +
       '<div class="section"><h2>Your progress</h2><div class="stats">' +
-      stat(lecDone, D.lectures.length, "Lectures read", pct(lecDone, D.lectures.length)) + (allQ ? stat(okQ, allQ, "Questions answered correctly", pct(okQ, allQ)) : "") + stat(wDone, D.written.length, "Written answers mastered", pct(wDone, D.written.length)) + "</div></div>" +
+      stat(lecDone, D.lectures.length, "Lectures read", pct(lecDone, D.lectures.length)) + (allQ ? stat(okQ, allQ, "Questions answered correctly", pct(okQ, allQ)) : "") + (actN ? stat(actDone, actN, "Activities mastered (80%+)", pct(actDone, actN)) : "") + stat(wDone, D.written.length, "Written answers mastered", pct(wDone, D.written.length)) + "</div></div>" +
       '<div class="section"><h2>Continue studying</h2><div class="rows">' +
       row("lectures", "Lectures", "Notes, key terms and original slides for all " + D.lectures.length + " lectures.", "Open") +
-      (D.mcq.length ? row("practice", "Practice quiz", D.mcq.length + " multiple-choice questions with instant explanations, by topic.", "Open") : row("cheat", C.refLabel || "Cheat sheet", "A searchable, printable reference to take into the open-book exam.", "Open")) +
+      (D.mcq.length ? row("practice", "Practice quiz", D.mcq.length + " multiple-choice questions with instant explanations, by topic.", "Open") : row("cheat", C.refLabel || "Cheat sheet", C.refLabel ? "A searchable, printable reference to take into the open-book exam." : "A one-page revision sheet with the key facts, tables and answer templates.", "Open")) +
+      (D.dnd.length ? row("dnd", "Drag and drop", D.dnd.length + " sorting, matching and ordering activities in the style of the computer-based exam.", "Open") : "") +
+      (D.blanks.length ? row("blanks", "Fill in the blanks", D.blanks.length + " short passages with missing key terms; check your answers instantly.", "Open") : "") +
       row("written", "Written practice", D.written.length + " scenario and past-paper questions with model answers.", "Open") +
       row("generate", "Paper generator", D.mcq.length ? "Build a new practice paper with MCQ and written questions, then check your answers." : "Build a new written practice paper from scenario questions, then check your answers.", "Open") +
       row("papers", "Past papers", C.papersNote || "View or download the past papers.", "Open") + "</div></div>" +
@@ -617,7 +624,7 @@
   function cheatPage(c) {
     var lab = C.refLabel || "Cheat sheet";
     c.innerHTML = head(lab, C.refIntro || "The things worth remembering, on one page.", '<button class="btn ghost small no-print" onclick="window.print()">' + ic("print") + " Print</button>") +
-      '<div class="ref-search no-print"><input type="search" id="refQ" placeholder="Search this sheet (for example MQTT, BSC, CMMI)" aria-label="Search"><span class="muted" id="refN"></span></div>' +
+      '<div class="ref-search no-print"><input type="search" id="refQ" placeholder="Search this sheet" aria-label="Search"><span class="muted" id="refN"></span></div>' +
       '<div class="cheats">' + D.cheatsheet.map(function (s) { return '<div class="cheat"><h3>' + s.title + "</h3>" + s.html + "</div>"; }).join("") + '</div><p class="muted" id="refNone" style="display:none">No matching section.</p>';
     var q = $("#refQ", c);
     q.addEventListener("input", function () {
@@ -626,6 +633,144 @@
       $("#refN", c).textContent = t ? n + " of " + D.cheatsheet.length + " sections" : "";
       $("#refNone", c).style.display = n ? "none" : "";
     });
+  }
+
+  /* ---------------- drag and drop + fill in the blanks (computer-based exams) ---------------- */
+  function actPills(m, path, list, cur) {
+    return '<div class="pillrow act-pills" aria-label="Activities">' + list.map(function (a, i) {
+      var v = S.act[lk(a.id)];
+      return '<a class="pill' + (i === cur ? " active" : "") + (v != null ? (v >= 80 ? " done" : " tried") : "") + '" href="#/m/' + m.code + "/" + path + "/" + (i + 1) + '" title="' + esc(a.title) + '">' + (i + 1) + "</a>";
+    }).join("") + "</div>";
+  }
+  function actPager(m, path, n, cur) {
+    return '<div class="pager no-print">' + (cur > 0 ? '<a class="btn ghost" href="#/m/' + m.code + "/" + path + "/" + cur + '">&larr; Previous</a>' : "") + (cur < n - 1 ? '<a class="btn ghost" href="#/m/' + m.code + "/" + path + "/" + (cur + 2) + '">Next &rarr;</a>' : "") + "</div>";
+  }
+  function saveAct(a, p) { var k = lk(a.id); S.act[k] = Math.max(S.act[k] || 0, p); save(); }
+
+  function dndPage(c, m, arg) {
+    var list = D.dnd, cur = Math.min(Math.max((+arg || 1) - 1, 0), list.length - 1), a = list[cur];
+    var T, items;
+    if (a.kind === "sort") { T = a.buckets.slice(); items = a.items.map(function (x) { return { t: x.t, c: T.indexOf(x.b) }; }); }
+    else if (a.kind === "match") { T = a.pairs.map(function (p) { return p[0]; }); items = a.pairs.map(function (p, i) { return { t: p[1], c: i }; }); }
+    else { T = a.steps.map(function (x, i) { return "Step " + (i + 1); }); items = a.steps.map(function (x, i) { return { t: x, c: i }; }); }
+    var single = a.kind !== "sort";
+    var poolOrder = shuffle(items.map(function (x, i) { return i; }));
+    var place = items.map(function () { return -1; }), sel = -1, checked = false, shown = false, result = null, dragState = null, justDragged = false;
+
+    function chip(i) {
+      var cls = "chip" + (sel === i ? " sel" : ""), extra = "";
+      if (checked) {
+        var ok = place[i] === items[i].c; cls += ok ? " right" : " wrong";
+        if (!ok && !shown && a.kind === "sort") extra = '<em>' + esc(T[items[i].c]) + "</em>";
+        if (!ok && !shown && a.kind === "match") extra = '<em>' + esc(T[items[i].c]) + "</em>";
+        if (!ok && !shown && a.kind === "order") extra = '<em>' + esc(T[items[i].c]) + "</em>";
+      }
+      return '<button type="button" class="' + cls + '" data-i="' + i + '"' + (checked ? " disabled" : "") + ">" + esc(items[i].t) + extra + "</button>";
+    }
+    function draw() {
+      var h = head(esc(a.title), a.hint || (a.kind === "sort" ? "Drag each item into the correct group, or tap an item and then tap the group." : a.kind === "match" ? "Drag each description onto the matching term, or tap one and then tap the other." : "Put the steps in the correct order: drag them into the numbered slots, or tap a step then a slot."),
+        '<span class="tag">' + (cur + 1) + " of " + list.length + "</span>", '<a href="#/m/' + m.code + '/dnd">Drag and drop</a>');
+      h += actPills(m, "dnd", list, cur) + '<div class="dnd kind-' + a.kind + '" id="dnd">';
+      h += '<div class="dz-grid">' + T.map(function (name, t) {
+        var inside = items.map(function (x, i) { return i; }).filter(function (i) { return place[i] === t; });
+        return '<div class="dz' + (single ? " single" : "") + '" data-t="' + t + '"><div class="dz-h">' + esc(name) + '</div><div class="dz-body">' + (inside.length ? inside.map(chip).join("") : '<span class="dz-empty">' + (single ? "Drop here" : "Drop items here") + "</span>") + "</div></div>";
+      }).join("") + "</div>";
+      var pool = poolOrder.filter(function (i) { return place[i] < 0; });
+      h += '<div class="dz pool" data-t="-1"><div class="dz-h">' + (pool.length ? "Items to place (" + pool.length + ")" : "All items placed") + '</div><div class="dz-body">' + pool.map(chip).join("") + "</div></div></div>";
+      if (checked) {
+        h += '<div class="act-result ' + (result.p === 100 ? "perfect" : "") + '"><b>' + result.n + " / " + items.length + " correct</b> (" + result.p + "%)" + (result.p === 100 ? " – perfect." : ". The correct answer is shown on each wrong item.") + "</div>";
+      }
+      h += '<div class="actions"><button class="btn" id="dChk"' + (checked ? " disabled" : "") + '>Check answers</button><button class="btn ghost" id="dShow">Show answers</button><button class="btn ghost" id="dReset">Reset</button></div>';
+      h += actPager(m, "dnd", list.length, cur);
+      c.innerHTML = h;
+    }
+    function move(i, t) {
+      if (single) { items.forEach(function (x, j) { if (j !== i && place[j] === t) place[j] = -1; }); }
+      place[i] = t; sel = -1;
+    }
+    function finish() {
+      var n = items.filter(function (x, i) { return place[i] === x.c; }).length;
+      result = { n: n, p: Math.round(n / items.length * 100) }; checked = true; sel = -1; saveAct(a, result.p);
+    }
+    draw();
+
+    c.addEventListener("click", function onClick(e) {
+      var el = e.target.closest ? e.target : null; if (!el || !c.contains(el)) return;
+      if (justDragged) { justDragged = false; return; }
+      if (el.closest("#dChk")) { if (!checked) { finish(); draw(); } return; }
+      if (el.closest("#dShow")) { items.forEach(function (x, i) { place[i] = x.c; }); shown = true; checked = true; sel = -1; result = { n: items.length, p: 100 }; draw(); return; }
+      if (el.closest("#dReset")) { place = items.map(function () { return -1; }); sel = -1; checked = false; shown = false; poolOrder = shuffle(poolOrder); draw(); return; }
+      if (checked) return;
+      var ch = el.closest(".chip"), dz = el.closest(".dz");
+      if (ch) {
+        var i = +ch.getAttribute("data-i");
+        if (sel >= 0 && sel !== i && place[i] >= 0) { move(sel, place[i]); } else { sel = sel === i ? -1 : i; }
+        draw(); return;
+      }
+      if (dz && sel >= 0) { move(sel, +dz.getAttribute("data-t")); draw(); }
+    });
+    c.addEventListener("pointerdown", function (e) {
+      var ch = e.target.closest ? e.target.closest(".chip") : null;
+      if (!ch || checked || (e.button != null && e.button > 0)) return;
+      var i = +ch.getAttribute("data-i"), sx = e.clientX, sy = e.clientY, ghost = null, started = false;
+      function mv(ev) {
+        if (!started && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
+        if (!started) {
+          started = true; ghost = ch.cloneNode(true); ghost.className = "chip ghost"; ghost.style.width = ch.offsetWidth + "px";
+          document.body.appendChild(ghost); ch.classList.add("dragging");
+        }
+        ev.preventDefault(); ghost.style.left = ev.clientX + "px"; ghost.style.top = ev.clientY + "px";
+        $$(".dz.over", c).forEach(function (z) { z.classList.remove("over"); });
+        var u = document.elementFromPoint(ev.clientX, ev.clientY), z = u && u.closest ? u.closest(".dz") : null; if (z && c.contains(z)) z.classList.add("over");
+      }
+      function up(ev) {
+        document.removeEventListener("pointermove", mv); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", up);
+        if (!started) return;
+        if (ghost) ghost.remove();
+        var u = document.elementFromPoint(ev.clientX, ev.clientY), z = u && u.closest ? u.closest(".dz") : null;
+        justDragged = true; setTimeout(function () { justDragged = false; }, 60);
+        if (z && c.contains(z)) { move(i, +z.getAttribute("data-t")); } else { ch.classList.remove("dragging"); sel = -1; }
+        draw();
+      }
+      document.addEventListener("pointermove", mv, { passive: false }); document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+      cleanup.push(function () { document.removeEventListener("pointermove", mv); document.removeEventListener("pointerup", up); if (ghost) ghost.remove(); });
+    });
+  }
+
+  function normAns(x) { return String(x).toLowerCase().replace(/[\u2019']/g, "").replace(/[^a-z0-9%+.\/ -]/g, " ").replace(/[\s-]+/g, "").replace(/\.$/, ""); }
+  function blanksPage(c, m, arg) {
+    var list = D.blanks, cur = Math.min(Math.max((+arg || 1) - 1, 0), list.length - 1), b = list[cur];
+    var segs = [], ans = [], re = /\{\{([^}]+)\}\}/g, last = 0, mt;
+    while ((mt = re.exec(b.text))) { segs.push(b.text.slice(last, mt.index)); ans.push(mt[1].split("|")); last = re.lastIndex; }
+    segs.push(b.text.slice(last));
+    var bank = b.bank ? shuffle(b.bank) : null, checked = false, vals = ans.map(function () { return ""; });
+    function body() {
+      var h = "";
+      ans.forEach(function (alts, k) {
+        h += esc(segs[k]).replace(/\n/g, "<br>");
+        var ok = checked ? alts.some(function (x) { return normAns(x) === normAns(vals[k]); }) : null;
+        h += '<span class="bl-wrap"><input class="blank' + (ok === true ? " right" : ok === false ? " wrong" : "") + '" data-k="' + k + '" value="' + esc(vals[k]) + '" size="' + Math.max(8, Math.min(26, alts[0].length + 3)) + '" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Blank ' + (k + 1) + '"' + (checked ? " readonly" : "") + ">" +
+          (ok === false ? '<span class="bl-ans">' + esc(alts[0]) + "</span>" : "") + "</span>";
+      });
+      return h + esc(segs[segs.length - 1]).replace(/\n/g, "<br>");
+    }
+    function draw(res) {
+      var h = head(esc(b.title), "Type the missing word or phrase in each box. Spelling matters, capitals do not.", '<span class="tag">' + (cur + 1) + " of " + list.length + "</span>", '<a href="#/m/' + m.code + '/blanks">Fill in the blanks</a>') + actPills(m, "blanks", list, cur);
+      if (bank) h += '<div class="bank"><span class="lab">Word bank</span>' + bank.map(function (w) { return "<span class=\"bank-w\">" + esc(w) + "</span>"; }).join("") + "</div>";
+      h += '<div class="cloze">' + body() + "</div>";
+      if (res) h += '<div class="act-result ' + (res.p === 100 ? "perfect" : "") + '"><b>' + res.n + " / " + ans.length + " correct</b> (" + res.p + "%)" + (res.p === 100 ? " – perfect." : ". The correct term is shown beside each wrong blank.") + "</div>";
+      h += '<div class="actions"><button class="btn" id="bChk"' + (checked ? " disabled" : "") + '>Check answers</button><button class="btn ghost" id="bShow">Show answers</button><button class="btn ghost" id="bReset">Reset</button></div>' + actPager(m, "blanks", list.length, cur);
+      c.innerHTML = h;
+      $("#bChk", c).addEventListener("click", function () {
+        $$(".blank", c).forEach(function (inp) { vals[+inp.getAttribute("data-k")] = inp.value; });
+        var n = ans.filter(function (alts, k) { return alts.some(function (x) { return normAns(x) === normAns(vals[k]); }); }).length;
+        checked = true; var r = { n: n, p: Math.round(n / ans.length * 100) }; saveAct(b, r.p); draw(r);
+      });
+      $("#bShow", c).addEventListener("click", function () { vals = ans.map(function (alts) { return alts[0]; }); checked = true; draw({ n: ans.length, p: 100 }); });
+      $("#bReset", c).addEventListener("click", function () { vals = ans.map(function () { return ""; }); checked = false; draw(); });
+      $$(".blank", c).forEach(function (inp, i, all) { inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); if (all[i + 1]) all[i + 1].focus(); else $("#bChk", c).click(); } }); });
+    }
+    draw();
   }
 
   if (window.PSPIntro && window.PSPIntro.shouldRun()) { window.PSPIntro.run(render); } else { render(); }
