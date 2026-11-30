@@ -202,7 +202,7 @@
   }
   function moduleView(m, page, arg, arg2) {
     $("#menuBtn").style.display = ""; $("#crumb").textContent = m.code + " · " + m.name;
-    if (m.ready) activate(m.code);
+    activate(m.code);
     document.title = m.name + " – Prashanthi’s MSc Study Portal";
     app.innerHTML = '<div class="module-shell ' + (zoomed ? "view-zoom" : "view-in") + '">' +
       '<aside class="sidebar" id="sidebar"><div class="side-top"><a class="back" href="#/">' + ic("back") + " All modules</a>" +
@@ -243,7 +243,7 @@
       stat(lecDone, D.lectures.length, "Lectures read", pct(lecDone, D.lectures.length)) + (allQ ? stat(okQ, allQ, "Questions answered correctly", pct(okQ, allQ)) : "") + (actN ? stat(actDone, actN, "Activities mastered (80%+)", pct(actDone, actN)) : "") + stat(wDone, D.written.length, "Written answers mastered", pct(wDone, D.written.length)) + "</div></div>" +
       '<div class="section"><h2>Continue studying</h2><div class="rows">' +
       row("lectures", "Lectures", "Notes, key terms and original slides for all " + D.lectures.length + " lectures.", "Open") +
-      (D.mcq.length ? row("practice", "Practice quiz", D.mcq.length + " multiple-choice questions with instant explanations, by topic.", "Open") : row("cheat", C.refLabel || "Cheat sheet", "A searchable, printable reference to take into the open-book exam.", "Open")) +
+      (D.mcq.length ? row("practice", "Practice quiz", D.mcq.length + " multiple-choice questions with instant explanations, by topic.", "Open") : row("cheat", C.refLabel || "Cheat sheet", C.refLabel ? "A searchable, printable reference to take into the open-book exam." : "A one-page revision sheet with the key facts, tables and answer templates.", "Open")) +
       (D.dnd.length ? row("dnd", "Drag and drop", D.dnd.length + " sorting, matching and ordering activities in the style of the computer-based exam.", "Open") : "") +
       (D.blanks.length ? row("blanks", "Fill in the blanks", D.blanks.length + " short passages with missing key terms; check your answers instantly.", "Open") : "") +
       row("written", "Written practice", D.written.length + " scenario and past-paper questions with model answers.", "Open") +
@@ -624,7 +624,7 @@
   function cheatPage(c) {
     var lab = C.refLabel || "Cheat sheet";
     c.innerHTML = head(lab, C.refIntro || "The things worth remembering, on one page.", '<button class="btn ghost small no-print" onclick="window.print()">' + ic("print") + " Print</button>") +
-      '<div class="ref-search no-print"><input type="search" id="refQ" placeholder="Search this sheet (for example MQTT, BSC, CMMI)" aria-label="Search"><span class="muted" id="refN"></span></div>' +
+      '<div class="ref-search no-print"><input type="search" id="refQ" placeholder="Search this sheet" aria-label="Search"><span class="muted" id="refN"></span></div>' +
       '<div class="cheats">' + D.cheatsheet.map(function (s) { return '<div class="cheat"><h3>' + s.title + "</h3>" + s.html + "</div>"; }).join("") + '</div><p class="muted" id="refNone" style="display:none">No matching section.</p>';
     var q = $("#refQ", c);
     q.addEventListener("input", function () {
@@ -737,7 +737,7 @@
     });
   }
 
-  function normAns(x) { return String(x).toLowerCase().replace(/[\u2019']/g, "").replace(/[^a-z0-9%+.\/ -]/g, " ").replace(/\s+/g, " ").trim().replace(/\.$/, ""); }
+  function normAns(x) { return String(x).toLowerCase().replace(/[\u2019']/g, "").replace(/[^a-z0-9%+.\/ -]/g, " ").replace(/[\s-]+/g, "").replace(/\.$/, ""); }
   function blanksPage(c, m, arg) {
     var list = D.blanks, cur = Math.min(Math.max((+arg || 1) - 1, 0), list.length - 1), b = list[cur];
     var segs = [], ans = [], re = /\{\{([^}]+)\}\}/g, last = 0, mt;
